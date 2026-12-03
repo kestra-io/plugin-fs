@@ -37,7 +37,7 @@ tasks.withType(JavaCompile) {
 }
 
 dependencies {
-    implementation 'com.google.re2j:re2j:1.8'
+    implementation 'com.google.re2j:re2j:1.9'
     // Platform
     annotationProcessor enforcedPlatform("io.kestra:platform:$kestraVersion")
     implementation enforcedPlatform("io.kestra:platform:$kestraVersion")
