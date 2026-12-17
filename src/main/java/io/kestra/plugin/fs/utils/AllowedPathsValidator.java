@@ -10,13 +10,7 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/**
- * Guards access to the host filesystem with the {@code allowed-paths} plugin configuration.
- *
- * <p>Fails closed: no configuration means no access. Every entry must be a plain absolute directory,
- * everything below it is allowed. Containment is checked on real paths with {@link Path#startsWith(Path)},
- * which compares whole name elements, so {@code /mnt/nfs-other} is not under {@code /mnt/nfs}.
- */
+/** Fails closed: no configuration means no access; containment compares whole name elements, so {@code /mnt/nfs-other} is not under {@code /mnt/nfs}. */
 public final class AllowedPathsValidator {
     public static final String ALLOWED_PATHS = "allowed-paths";
 
@@ -26,20 +20,11 @@ public final class AllowedPathsValidator {
     private final String filesystem;
     private final String setupHint;
 
-    /**
-     * @param filesystem what the paths give access to, used in the "unset" error (e.g. "the local filesystem")
-     * @param setupHint  closing sentence of the "unset" error, telling the operator how to configure the paths
-     */
     public AllowedPathsValidator(String filesystem, String setupHint) {
         this.filesystem = filesystem;
         this.setupHint = setupHint;
     }
 
-    /**
-     * Returns the configured entries, after checking each of them.
-     *
-     * @throws SecurityException when the configuration is unset, empty, or holds an invalid entry
-     */
     public List<String> allowedPaths(RunContext runContext) {
         var allowedPathConfig = runContext.<List<String>>pluginConfiguration(ALLOWED_PATHS);
 
@@ -56,9 +41,6 @@ public final class AllowedPathsValidator {
         return allowedPathConfig.get();
     }
 
-    /**
-     * Returns the configured entries as real paths (absolute and with symbolic links resolved).
-     */
     public List<Path> allowedRoots(RunContext runContext) {
         return allowedPaths(runContext).stream()
             .map(allowed -> {
@@ -72,11 +54,7 @@ public final class AllowedPathsValidator {
             .toList();
     }
 
-    /**
-     * Normalizes the path and validates it.
-     *
-     * @return the normalized path that was validated; callers must use it, and only it, for I/O
-     */
+    /** Callers must use the returned path, and only it, for I/O. */
     public Path resolve(String rPath, RunContext runContext) {
         var path = Paths.get(rPath).normalize();
 
@@ -101,17 +79,11 @@ public final class AllowedPathsValidator {
         }
     }
 
-    /**
-     * Whether the real path of {@code path} (symbolic links resolved) is inside one of the allowed roots.
-     */
     public boolean isAllowed(Path path, List<Path> allowedRoots) {
         return isUnderRoots(realPath(path), allowedRoots);
     }
 
-    /**
-     * Fails when a symbolic link under {@code root} resolves outside the allowed roots, so that copying or
-     * moving the tree can never materialize the content of a file the task is not allowed to access.
-     */
+    /** Rejects links resolving outside the roots, so a copy or move cannot materialize a file the task cannot access. */
     public void validateTree(Path root, RunContext runContext) throws IOException {
         var allowedRoots = allowedRoots(runContext);
 

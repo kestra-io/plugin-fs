@@ -74,12 +74,7 @@ public class NfsService {
         return instance;
     }
 
-    /**
-     * Normalizes the path and checks it against the {@code allowed-paths} plugin configuration.
-     *
-     * @return the validated path; it is the only one to use for I/O, as the raw string may resolve elsewhere
-     * @throws SecurityException when the path is outside the allowed paths or the configuration is missing
-     */
+    /** Callers must use the returned path, and only it, for I/O. */
     public Path toNfsPath(String path, RunContext runContext) throws IOException {
         if (path == null || path.isEmpty()) {
             throw new IOException("Path cannot be null or empty");
@@ -87,18 +82,11 @@ public class NfsService {
         return VALIDATOR.resolve(path, runContext);
     }
 
-    /**
-     * Returns the allowed roots as real paths, to be computed once and reused for every entry of a listing.
-     */
     public List<Path> allowedRoots(RunContext runContext) {
         return VALIDATOR.allowedRoots(runContext);
     }
 
-    /**
-     * Reads the attributes of an entry. A symbolic link is followed (the target's attributes are returned)
-     * only when its target exists and is inside the allowed roots; otherwise the attributes of the link
-     * itself are returned, so nothing about a file outside the allowed paths is revealed.
-     */
+    /** Follows a symbolic link only when its target is inside the allowed roots, so nothing outside them is revealed. */
     public BasicFileAttributes readAttributes(Path path, List<Path> allowedRoots) throws IOException {
         var linkAttributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
 

@@ -30,7 +30,8 @@ import io.kestra.core.models.annotations.PluginProperty;
     title = "Copy a file on NFS",
     description = """
         Copies a file between paths on the same NFS mount. Parent directories are created when missing and existing targets are overwritten. \
-        Both `from` and `to` must be within `allowed-paths`; nothing is created when `to` is rejected.""" + NfsService.ALLOWED_PATHS_DOC
+        Both `from` and `to` must be within `allowed-paths`; nothing is created when `to` is rejected.
+        """ + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {
@@ -76,8 +77,8 @@ public class Copy extends Task implements RunnableTask<Copy.Output> {
         String rFrom = runContext.render(this.from).as(String.class).orElseThrow(() -> new IllegalArgumentException("`from` cannot be null or empty"));
         String rTo = runContext.render(this.to).as(String.class).orElseThrow(() -> new IllegalArgumentException("`to` cannot be null or empty"));
 
-        Path fromPath = nfsService.toNfsPath(rFrom, runContext);
-        Path toPath = nfsService.toNfsPath(rTo, runContext);
+        var fromPath = nfsService.toNfsPath(rFrom, runContext);
+        var toPath = nfsService.toNfsPath(rTo, runContext);
 
         logger.info("Copying from {} to {}", fromPath, toPath);
 

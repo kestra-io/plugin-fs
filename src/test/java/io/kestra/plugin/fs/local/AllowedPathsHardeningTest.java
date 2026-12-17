@@ -23,10 +23,6 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/**
- * Entry rules of {@code allowed-paths} and the symbolic link pre-scan of directory copy and move.
- * The default test configuration allows the system temporary directory.
- */
 @KestraTest
 class AllowedPathsHardeningTest {
     private static final String RELATIVE_ENTRY_TYPE = "io.kestra.plugin.fs.test.Relative";

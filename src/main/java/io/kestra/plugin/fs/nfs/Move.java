@@ -30,7 +30,8 @@ import io.kestra.core.models.annotations.PluginProperty;
     title = "Move or rename a file on NFS",
     description = """
         Moves or renames a file on an NFS mount. Parent directories are created as needed and existing targets are overwritten. \
-        Both `from` and `to` must be within `allowed-paths`; nothing is created when `to` is rejected.""" + NfsService.ALLOWED_PATHS_DOC
+        Both `from` and `to` must be within `allowed-paths`; nothing is created when `to` is rejected.
+        """ + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {
@@ -78,8 +79,8 @@ public class Move extends Task implements RunnableTask<Move.Output> {
         String rFrom = runContext.render(this.from).as(String.class).orElseThrow(() -> new IllegalArgumentException("`from` cannot be null or empty"));
         String rTo = runContext.render(this.to).as(String.class).orElseThrow(() -> new IllegalArgumentException("`to` cannot be null or empty"));
 
-        Path fromPath = nfsService.toNfsPath(rFrom, runContext);
-        Path toPath = nfsService.toNfsPath(rTo, runContext);
+        var fromPath = nfsService.toNfsPath(rFrom, runContext);
+        var toPath = nfsService.toNfsPath(rTo, runContext);
 
         logger.info("Moving from {} to {}", fromPath, toPath);
 

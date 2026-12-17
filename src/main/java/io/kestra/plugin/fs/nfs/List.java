@@ -39,7 +39,8 @@ import io.kestra.core.models.annotations.PluginProperty;
     description = """
         Lists files under an NFS path with optional regex filtering and recursion. Sorted with `sort` (default `NONE`) before capping results at `maxFiles` (default 25). \
         The directory must be within `allowed-paths`. A symbolic link is followed (size and times of its target) only when its target is inside `allowed-paths`; \
-        otherwise only the metadata of the link itself is reported.""" + NfsService.ALLOWED_PATHS_DOC
+        otherwise only the metadata of the link itself is reported.
+        """ + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {
@@ -111,7 +112,7 @@ public class List extends Task implements RunnableTask<List.Output> {
         Optional<String> rRegExp = runContext.render(this.regExp).as(String.class);
         boolean rRecursive = runContext.render(this.recursive).as(Boolean.class).orElse(false);
 
-        Path fromPath = nfsService.toNfsPath(rFrom, runContext);
+        var fromPath = nfsService.toNfsPath(rFrom, runContext);
 
         logger.info("Listing files from '{}' (Recursive: {}, RegExp: '{}')", fromPath, rRecursive, rRegExp.orElse("None"));
 
@@ -152,7 +153,7 @@ public class List extends Task implements RunnableTask<List.Output> {
     }
 
     File mapToFile(Path path, java.util.List<Path> allowedRoots) throws IOException {
-        BasicFileAttributes attrs = nfsService.readAttributes(path, allowedRoots);
+        var attrs = nfsService.readAttributes(path, allowedRoots);
         return File.builder()
             .name(path.getFileName().toString())
             .localPath(path)

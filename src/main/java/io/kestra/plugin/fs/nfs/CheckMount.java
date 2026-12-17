@@ -26,7 +26,8 @@ import io.kestra.core.models.annotations.PluginProperty;
 @Schema(
     title = "Validate an NFS mount path",
     description = """
-        Checks whether the given path resides on an NFS file store and reports the detected store type.""" + NfsService.ALLOWED_PATHS_DOC
+        Checks whether the given path resides on an NFS file store and reports the detected store type.
+        """ + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {
@@ -65,7 +66,7 @@ public class CheckMount extends Task implements RunnableTask<CheckMount.Output> 
                 
         Logger logger = runContext.logger();
         String rPath = runContext.render(this.path).as(String.class).orElseThrow(() -> new IllegalArgumentException("`path` cannot be null or empty"));
-        Path nfsPath = nfsService.toNfsPath(rPath, runContext);
+        var nfsPath = nfsService.toNfsPath(rPath, runContext);
 
         try {
             String storeType = nfsService.getFileStoreType(nfsPath);

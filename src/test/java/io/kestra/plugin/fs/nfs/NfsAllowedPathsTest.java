@@ -27,10 +27,6 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/**
- * The default test configuration allows the system temporary directory, so every path outside of it
- * (the project directory) is denied. The {@code Narrow} type only allows {@code <tmpdir>/fs-allowed-paths-test/nfs}.
- */
 @KestraTest
 class NfsAllowedPathsTest {
     private static final String NARROW_TYPE = "io.kestra.plugin.fs.test.Narrow";
