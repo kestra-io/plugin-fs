@@ -4,6 +4,7 @@ import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
+import io.kestra.core.utils.IdUtils;
 import io.kestra.core.utils.TestsUtils;
 import io.kestra.plugin.fs.nfs.CheckMount;
 import jakarta.inject.Inject;
@@ -30,7 +31,7 @@ class AllowedPathsValidatorTest {
 
     private RunContext runContextFor(String configurationType) throws Exception {
         var task = CheckMount.builder()
-            .id("validator-test")
+            .id(IdUtils.create())
             .type(TYPE_PREFIX + configurationType)
             .path(Property.ofValue("/tmp"))
             .build();

@@ -7,7 +7,10 @@ import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.nio.file.FileStore;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.List;
 
 @Singleton
 public class NfsService {
@@ -82,6 +85,28 @@ public class NfsService {
             throw new IOException("Path cannot be null or empty");
         }
         return VALIDATOR.resolve(path, runContext);
+    }
+
+    /**
+     * Returns the allowed roots as real paths, to be computed once and reused for every entry of a listing.
+     */
+    public List<Path> allowedRoots(RunContext runContext) {
+        return VALIDATOR.allowedRoots(runContext);
+    }
+
+    /**
+     * Reads the attributes of an entry. A symbolic link is followed (the target's attributes are returned)
+     * only when its target exists and is inside the allowed roots; otherwise the attributes of the link
+     * itself are returned, so nothing about a file outside the allowed paths is revealed.
+     */
+    public BasicFileAttributes readAttributes(Path path, List<Path> allowedRoots) throws IOException {
+        var linkAttributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+
+        if (linkAttributes.isSymbolicLink() && Files.exists(path) && VALIDATOR.isAllowed(path, allowedRoots)) {
+            return Files.readAttributes(path, BasicFileAttributes.class);
+        }
+
+        return linkAttributes;
     }
 
     public String getFileStoreType(Path path) throws IOException {

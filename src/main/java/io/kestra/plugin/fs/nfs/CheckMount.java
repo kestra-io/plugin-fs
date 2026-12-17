@@ -25,7 +25,8 @@ import io.kestra.core.models.annotations.PluginProperty;
 @NoArgsConstructor
 @Schema(
     title = "Validate an NFS mount path",
-    description = "Checks whether the given path resides on an NFS file store and reports the detected store type." + NfsService.ALLOWED_PATHS_DOC
+    description = """
+        Checks whether the given path resides on an NFS file store and reports the detected store type.""" + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {

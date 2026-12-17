@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.Comparator;
 import java.util.Map;
 
@@ -249,5 +250,65 @@ class NfsAllowedPathsTest {
         var file = rawFiles.getFirst();
         assertThat(file.toString(), file.get("symbolicLink"), is(true));
         assertThat(((Number) file.get("size")).longValue(), is(not(Files.size(OUTSIDE_FILE))));
+    }
+
+    @Test
+    void listFollowsSymlinkToFileInsideAllowedPaths() throws Exception {
+        var directory = Files.createDirectory(tempDir.resolve("listed-inside"));
+        var target = Files.writeString(tempDir.resolve("target.txt"), "twelve bytes");
+        Files.createSymbolicLink(directory.resolve("link.txt"), target);
+        var task = List.builder().id(IdUtils.create()).type(List.class.getName())
+            .from(Property.ofValue(directory.toString())).build();
+
+        var output = task.run(runContext(task));
+
+        assertThat(output.getFiles(), hasSize(1));
+        var file = output.getFiles().getFirst();
+        assertThat(file.isSymbolicLink(), is(true));
+        assertThat(file.getSize(), is(Files.size(target)));
+        assertThat(file.getLastModifiedTime(), is(Files.getLastModifiedTime(target).toInstant()));
+    }
+
+    @Test
+    void listDoesNotFollowSymlinkOutsideNarrowRoot() throws Exception {
+        var directory = Files.createDirectories(NARROW_BASE.resolve("nfs").resolve("listed-outside"));
+        Files.createSymbolicLink(directory.resolve("link.txt"), source);
+        // the target is made distinguishable from the link, whose own times are "now"
+        Files.setLastModifiedTime(source, FileTime.fromMillis(1_000_000_000_000L));
+        var task = List.builder().id(IdUtils.create()).type(NARROW_TYPE)
+            .from(Property.ofValue(directory.toString())).build();
+
+        var output = task.run(runContext(task));
+
+        assertThat(output.getFiles(), hasSize(1));
+        var file = output.getFiles().getFirst();
+        assertThat(file.isSymbolicLink(), is(true));
+        assertThat(file.getSize(), is(not(Files.size(source))));
+        assertThat(file.getLastModifiedTime(), is(not(Files.getLastModifiedTime(source).toInstant())));
+    }
+
+    @Test
+    void triggerFiresUpdateWhenSymlinkTargetInsideAllowedPathsChanges() throws Exception {
+        var directory = Files.createDirectory(tempDir.resolve("watched-inside"));
+        var target = Files.writeString(tempDir.resolve("watched-target.txt"), "v1");
+        Files.createSymbolicLink(directory.resolve("link.txt"), target);
+        var trigger = Trigger.builder()
+            .id(IdUtils.create())
+            .type(Trigger.class.getName())
+            .from(Property.ofValue(directory.toString()))
+            .build();
+        var context = TestsUtils.mockTrigger(runContextFactory, trigger);
+
+        assertThat(trigger.evaluate(context.getKey(), context.getValue()).isPresent(), is(true));
+        assertThat(trigger.evaluate(context.getKey(), context.getValue()).isEmpty(), is(true));
+
+        Files.writeString(target, "version two");
+        var execution = trigger.evaluate(context.getKey(), context.getValue());
+
+        assertThat(execution.isPresent(), is(true));
+        @SuppressWarnings("unchecked")
+        var rawFiles = (java.util.List<Map<String, Object>>) execution.get().getTrigger().getVariables().get("files");
+        assertThat(rawFiles.getFirst().get("changeType"), is("UPDATE"));
+        assertThat(((Number) rawFiles.getFirst().get("size")).longValue(), is(Files.size(target)));
     }
 }

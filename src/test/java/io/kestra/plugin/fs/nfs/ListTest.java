@@ -81,7 +81,7 @@ class ListTest {
         try (var stream = Files.walk(nfsMountPoint)) {
             files = stream
                 .filter(path -> !path.equals(nfsMountPoint))
-                .map(throwFunction(recursiveTask::mapToFile))
+                .map(throwFunction(path -> recursiveTask.mapToFile(path, java.util.List.of(nfsMountPoint))))
                 .toList();
         }
         assertThat(files, hasSize(4));

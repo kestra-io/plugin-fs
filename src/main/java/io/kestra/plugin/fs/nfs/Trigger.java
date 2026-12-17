@@ -18,7 +18,6 @@ import org.slf4j.Logger;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
@@ -38,7 +37,10 @@ import io.kestra.core.models.annotations.PluginProperty;
 @NoArgsConstructor
 @Schema(
     title = "Trigger on NFS file changes",
-    description = "Polls an NFS directory (default every 60s) and fires when files match `on` (CREATE/UPDATE). Supports regex filtering, optional recursion, and limits to `maxFiles` (default 25). The directory must be within `allowed-paths`; each evaluation fails when it is not." + NfsService.ALLOWED_PATHS_DOC
+    description = """
+        Polls an NFS directory (default every 60s) and fires when files match `on` (CREATE/UPDATE). Supports regex filtering, optional recursion, and limits to `maxFiles` (default 25). \
+        The directory must be within `allowed-paths`; each evaluation fails when it is not. \
+        A symbolic link is followed (state based on its target) only when its target is inside `allowed-paths`; otherwise the state is based on the link itself.""" + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {
@@ -142,6 +144,7 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
             .orElse(StatefulTriggerService.defaultKey(triggerContext.getNamespace(), triggerContext.getFlowId(), id));
         Optional<Duration> rStateTtl = runContext.render(stateTtl).as(Duration.class);
 
+        var allowedRoots = nfsService.allowedRoots(runContext);
         Map<String, StatefulTriggerService.Entry> state = readState(runContext, rStateKey, rStateTtl);
         List<PendingFile> pendingFiles = new ArrayList<>();
 
@@ -155,7 +158,7 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
 
             for (Path path : paths) {
                 try {
-                    BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                    BasicFileAttributes attrs = nfsService.readAttributes(path, allowedRoots);
                     var modifiedAt = attrs.lastModifiedTime().toInstant();
                     var key = path.toUri().toString();
                     var version = String.format("%d_%d", modifiedAt.toEpochMilli(), attrs.size());
@@ -188,7 +191,7 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
 
         for (PendingFile pending : pendingFiles) {
             try {
-                io.kestra.plugin.fs.nfs.List.File fileModel = mapToFile(pending.path);
+                io.kestra.plugin.fs.nfs.List.File fileModel = mapToFile(pending.path, allowedRoots);
                 computeAndUpdateState(state, pending.candidate, rOn);
                 toFire.add(TriggeredFile.builder()
                     .file(fileModel)
@@ -212,14 +215,14 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
         return Optional.of(execution);
     }
 
-     private io.kestra.plugin.fs.nfs.List.File mapToFile(Path path) throws IOException {
-        BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+     private io.kestra.plugin.fs.nfs.List.File mapToFile(Path path, List<Path> allowedRoots) throws IOException {
+        BasicFileAttributes attrs = nfsService.readAttributes(path, allowedRoots);
 
         return io.kestra.plugin.fs.nfs.List.File.builder()
             .name(path.getFileName().toString())
             .uri(path.toUri())
             .isDirectory(attrs.isDirectory())
-            .isSymbolicLink(attrs.isSymbolicLink())
+            .isSymbolicLink(Files.isSymbolicLink(path))
             .isHidden(Files.isHidden(path))
             .creationTime(attrs.creationTime().toInstant())
             .lastAccessTime(attrs.lastAccessTime().toInstant())

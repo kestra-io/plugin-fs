@@ -8,7 +8,6 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -42,7 +41,7 @@ public final class AllowedPathsValidator {
      * @throws SecurityException when the configuration is unset, empty, or holds an invalid entry
      */
     public List<String> allowedPaths(RunContext runContext) {
-        Optional<List<String>> allowedPathConfig = runContext.pluginConfiguration(ALLOWED_PATHS);
+        var allowedPathConfig = runContext.<List<String>>pluginConfiguration(ALLOWED_PATHS);
 
         if (allowedPathConfig.isEmpty() || allowedPathConfig.get().isEmpty()) {
             throw new SecurityException(
@@ -78,8 +77,8 @@ public final class AllowedPathsValidator {
      *
      * @return the normalized path that was validated; callers must use it, and only it, for I/O
      */
-    public Path resolve(String renderedPath, RunContext runContext) {
-        var path = Paths.get(renderedPath).normalize();
+    public Path resolve(String rPath, RunContext runContext) {
+        var path = Paths.get(rPath).normalize();
 
         validatePath(path, runContext);
 
@@ -93,13 +92,20 @@ public final class AllowedPathsValidator {
     public void validatePath(Path path, List<Path> allowedRoots) {
         var realPath = realPath(path);
 
-        if (!isAllowed(realPath, allowedRoots)) {
+        if (!isUnderRoots(realPath, allowedRoots)) {
             throw new SecurityException(
                 "Access to path '" + realPath + "' is denied. " +
                     "The specified path must be within one of the configured 'allowed-paths': " + format(allowedRoots) + ". " +
                     "Refer to: " + DOCUMENTATION
             );
         }
+    }
+
+    /**
+     * Whether the real path of {@code path} (symbolic links resolved) is inside one of the allowed roots.
+     */
+    public boolean isAllowed(Path path, List<Path> allowedRoots) {
+        return isUnderRoots(realPath(path), allowedRoots);
     }
 
     /**
@@ -116,7 +122,7 @@ public final class AllowedPathsValidator {
                 }
 
                 var realPath = realPath(entry);
-                if (!isAllowed(realPath, allowedRoots)) {
+                if (!isUnderRoots(realPath, allowedRoots)) {
                     throw new SecurityException(
                         "Symbolic link '" + entry + "' points to '" + realPath + "', which is outside the configured 'allowed-paths': " +
                             format(allowedRoots) + ". Remove the link or move its target inside an allowed path. " +
@@ -127,7 +133,7 @@ public final class AllowedPathsValidator {
         }
     }
 
-    private static boolean isAllowed(Path realPath, List<Path> allowedRoots) {
+    private static boolean isUnderRoots(Path realPath, List<Path> allowedRoots) {
         return allowedRoots.stream().anyMatch(realPath::startsWith);
     }
 

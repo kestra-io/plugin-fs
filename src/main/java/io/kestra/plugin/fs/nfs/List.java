@@ -18,7 +18,6 @@ import org.slf4j.Logger;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
@@ -37,7 +36,10 @@ import io.kestra.core.models.annotations.PluginProperty;
 @NoArgsConstructor
 @Schema(
     title = "List files on an NFS mount",
-    description = "Lists files under an NFS path with optional regex filtering and recursion. Sorted with `sort` (default `NONE`) before capping results at `maxFiles` (default 25). The directory must be within `allowed-paths`; symbolic links are reported as links, their target is not read." + NfsService.ALLOWED_PATHS_DOC
+    description = """
+        Lists files under an NFS path with optional regex filtering and recursion. Sorted with `sort` (default `NONE`) before capping results at `maxFiles` (default 25). \
+        The directory must be within `allowed-paths`. A symbolic link is followed (size and times of its target) only when its target is inside `allowed-paths`; \
+        otherwise only the metadata of the link itself is reported.""" + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {
@@ -113,6 +115,7 @@ public class List extends Task implements RunnableTask<List.Output> {
 
         logger.info("Listing files from '{}' (Recursive: {}, RegExp: '{}')", fromPath, rRecursive, rRegExp.orElse("None"));
 
+        java.util.List<Path> allowedRoots = nfsService.allowedRoots(runContext);
         java.util.List<File> files;
         try (Stream<Path> stream = rRecursive ? Files.walk(fromPath) : Files.list(fromPath)) {
             Stream<Path> filteredStream = stream;
@@ -127,7 +130,7 @@ public class List extends Task implements RunnableTask<List.Output> {
             }
 
             files = filteredStream
-                .map(throwFunction(this::mapToFile))
+                .map(throwFunction(path -> mapToFile(path, allowedRoots)))
                 .toList();
         }
 
@@ -148,14 +151,14 @@ public class List extends Task implements RunnableTask<List.Output> {
         return Output.builder().files(files).build();
     }
 
-    File mapToFile(Path path) throws IOException {
-        BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    File mapToFile(Path path, java.util.List<Path> allowedRoots) throws IOException {
+        BasicFileAttributes attrs = nfsService.readAttributes(path, allowedRoots);
         return File.builder()
             .name(path.getFileName().toString())
             .localPath(path)
             .uri(path.toUri())
             .isDirectory(attrs.isDirectory())
-            .isSymbolicLink(attrs.isSymbolicLink())
+            .isSymbolicLink(Files.isSymbolicLink(path))
             .isHidden(Files.isHidden(path))
             .creationTime(attrs.creationTime().toInstant())
             .lastAccessTime(attrs.lastAccessTime().toInstant())

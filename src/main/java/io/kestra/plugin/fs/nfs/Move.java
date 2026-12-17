@@ -28,7 +28,9 @@ import io.kestra.core.models.annotations.PluginProperty;
 @NoArgsConstructor
 @Schema(
     title = "Move or rename a file on NFS",
-    description = "Moves or renames a file on an NFS mount. Parent directories are created as needed and existing targets are overwritten. Both `from` and `to` must be within `allowed-paths`; nothing is created when `to` is rejected." + NfsService.ALLOWED_PATHS_DOC
+    description = """
+        Moves or renames a file on an NFS mount. Parent directories are created as needed and existing targets are overwritten. \
+        Both `from` and `to` must be within `allowed-paths`; nothing is created when `to` is rejected.""" + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {

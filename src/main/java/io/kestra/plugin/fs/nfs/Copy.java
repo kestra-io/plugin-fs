@@ -28,7 +28,9 @@ import io.kestra.core.models.annotations.PluginProperty;
 @NoArgsConstructor
 @Schema(
     title = "Copy a file on NFS",
-    description = "Copies a file between paths on the same NFS mount. Parent directories are created when missing and existing targets are overwritten. Both `from` and `to` must be within `allowed-paths`; nothing is created when `to` is rejected." + NfsService.ALLOWED_PATHS_DOC
+    description = """
+        Copies a file between paths on the same NFS mount. Parent directories are created when missing and existing targets are overwritten. \
+        Both `from` and `to` must be within `allowed-paths`; nothing is created when `to` is rejected.""" + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {
