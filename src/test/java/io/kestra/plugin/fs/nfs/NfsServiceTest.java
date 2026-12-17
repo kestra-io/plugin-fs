@@ -21,7 +21,7 @@ class NfsServiceTest {
     private Path tempDir;
 
     @ParameterizedTest
-    @ValueSource(strings = {"café.csv", "with space.csv", "plain.csv"})
+    @ValueSource(strings = {"café.csv", "with space.csv", "plain.csv", "cafe\u0301.csv", "\u212Bngstrom.csv"})
     void toUriMatchesPathToUriForRegularFile(String name) throws IOException {
         var file = Files.writeString(tempDir.resolve(name), "content");
 

@@ -6,7 +6,6 @@ import jakarta.inject.Singleton;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -114,14 +113,15 @@ public class NfsService {
     /** Unlike {@link Path#toUri()}, never follows a symbolic link, so the type of its target is not revealed. */
     public URI toUri(Path path) throws IOException {
         var absolute = path.toAbsolutePath();
+        var uri = absolute.toUri();
+        // Path#toUri() appends "/" when the entry, after following links, is a directory
         var isDirectory = Files.readAttributes(absolute, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory();
-        var uriPath = absolute.toString();
-        try {
-            // toASCIIString percent-encodes non-ASCII characters, matching Path#toUri()
-            return URI.create(new URI("file", "", isDirectory && !uriPath.endsWith("/") ? uriPath + "/" : uriPath, null).toASCIIString());
-        } catch (URISyntaxException e) {
-            throw new IOException("Invalid path: " + path, e);
+        var uriString = uri.toString();
+        if (!isDirectory && uriString.endsWith("/")) {
+            return URI.create(uriString.substring(0, uriString.length() - 1));
         }
+
+        return uri;
     }
 
     public String getFileStoreType(Path path) throws IOException {
