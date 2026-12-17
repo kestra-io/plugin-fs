@@ -3,15 +3,13 @@ package io.kestra.plugin.fs.local;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.models.tasks.Task;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.fs.utils.AllowedPathsValidator;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
 @SuperBuilder
 @ToString
@@ -19,28 +17,19 @@ import java.util.stream.Collectors;
 @Getter
 @NoArgsConstructor
 public abstract class AbstractLocalTask extends Task {
-    static final String ALLOWED_PATHS = "allowed-paths";
+    static final String ALLOWED_PATHS = AllowedPathsValidator.ALLOWED_PATHS;
+
+    static final AllowedPathsValidator VALIDATOR = new AllowedPathsValidator(
+        "the local filesystem",
+        "Refer to the example in the plugin documentation."
+    );
 
     protected static List<String> allowedPaths(RunContext runContext) {
-        Optional<List<String>> allowedPathConfig = runContext.pluginConfiguration(ALLOWED_PATHS);
-
-        if (allowedPathConfig.isEmpty() || allowedPathConfig.get().isEmpty()) {
-            throw new SecurityException(
-                "The 'allowed-paths' configuration is required to enable access to the local filesystem. " +
-                "You must define at least one allowed path in the plugin configuration, `kestra.plugins.configurations`. " +
-                "Refer to the example in the plugin documentation."
-            );
-        }
-
-        return allowedPathConfig.get();
+        return VALIDATOR.allowedPaths(runContext);
     }
 
     protected static Path resolveLocalPath(String renderedPath, RunContext runContext) throws IllegalVariableEvaluationException {
-        Path path = Paths.get(renderedPath).normalize();
-
-        validatePath(path, runContext);
-
-        return path;
+        return VALIDATOR.resolve(renderedPath, runContext);
     }
 
     /**
@@ -50,56 +39,13 @@ public abstract class AbstractLocalTask extends Task {
      * @param runContext The run context
      */
     protected static void validatePath(Path path, RunContext runContext) {
+        VALIDATOR.validatePath(path, runContext);
+    }
 
-        List<String> renderedAllowedPaths = allowedPaths(runContext);
-
-        // gets real path also resolves symbolic links
-        Path realPath;
-        try {
-            if (path.toFile().exists()) {
-                realPath = path.toRealPath();
-            } else {
-                // for non-existing paths need to check if the parent directory is allowed
-                Path absolute = path.toAbsolutePath().normalize();
-                Path ancestor = absolute;
-                Path suffix = Path.of("");
-                while (ancestor != null && !ancestor.toFile().exists()) {
-                    suffix = ancestor.getFileName() == null ? suffix : ancestor.getFileName().resolve(suffix);
-                    ancestor = ancestor.getParent();
-                }
-                if (ancestor != null) {
-                    realPath = ancestor.toRealPath().resolve(suffix);
-                } else {
-                    realPath = absolute;
-                }
-            }
-        } catch (IOException e) {
-            throw new IllegalArgumentException("Invalid path: " + path + ". Error: " + e.getMessage(), e);
-        }
-
-        List<Path> normalizedAllowedPaths = renderedAllowedPaths.stream()
-            .map(allowed -> {
-                try {
-                    return Paths.get(allowed).toRealPath();
-                } catch (IOException e) {
-                    return Paths.get(allowed).toAbsolutePath().normalize();
-                }
-            })
-            .toList();
-
-        boolean isAllowed = normalizedAllowedPaths.stream()
-            .anyMatch(realPath::startsWith);
-
-        if (!isAllowed) {
-            String formattedAllowedPaths = normalizedAllowedPaths.stream()
-                .map(Path::toString)
-                .collect(Collectors.joining("', '", "'", "'"));
-
-            throw new SecurityException(
-                "Access to path '" + realPath + "' is denied. " +
-                "The specified path must be within one of the configured 'allowed-paths': " + formattedAllowedPaths + ". " +
-                "Refer to:: https://kestra.io/docs/configuration#set-default-values"
-            );
-        }
+    /**
+     * Rejects a directory tree holding a symbolic link that resolves outside the allowed paths.
+     */
+    protected static void validateTree(Path root, RunContext runContext) throws IOException {
+        VALIDATOR.validateTree(root, runContext);
     }
 }

@@ -31,6 +31,10 @@ import io.kestra.core.models.annotations.PluginProperty;
         Overwrite is false by default and directories cannot be moved into themselves.
         Local access requires `allowed-paths` in the plugin configuration.
 
+        Each `allowed-paths` entry must be an absolute directory path (no blank, relative or `/` entry, no wildcards): everything below it is allowed, and an invalid entry makes the task fail.
+        Never allow a directory that contains Kestra's configuration, internal storage or working directory (`/app` in the Docker image), nor a parent of one of them.
+        A directory that contains a symbolic link pointing outside the allowed paths is rejected before anything is moved.
+
         Example (Kestra config):
         ```yaml
         plugins:
@@ -133,6 +137,8 @@ public class Move extends AbstractLocalTask implements RunnableTask<VoidOutput> 
     }
 
     private void moveDirectory(Path sourceDir, Path targetDir, boolean overwrite, RunContext runContext) throws IOException {
+        validateTree(sourceDir, runContext);
+
         if (!Files.exists(targetDir)) {
             try {
                 Files.createDirectories(targetDir.getParent());

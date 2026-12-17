@@ -18,6 +18,7 @@ import org.slf4j.Logger;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
@@ -37,7 +38,7 @@ import io.kestra.core.models.annotations.PluginProperty;
 @NoArgsConstructor
 @Schema(
     title = "Trigger on NFS file changes",
-    description = "Polls an NFS directory (default every 60s) and fires when files match `on` (CREATE/UPDATE). Supports regex filtering, optional recursion, and limits to `maxFiles` (default 25)."
+    description = "Polls an NFS directory (default every 60s) and fires when files match `on` (CREATE/UPDATE). Supports regex filtering, optional recursion, and limits to `maxFiles` (default 25). The directory must be within `allowed-paths`; each evaluation fails when it is not." + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {
@@ -47,6 +48,7 @@ import io.kestra.core.models.annotations.PluginProperty;
             code = """
                 id: nfs_listen
                 namespace: company.team
+                # Requires the `allowed-paths` plugin configuration for this task type, see the task description.
 
                 tasks:
                   - id: log_files
@@ -56,7 +58,7 @@ import io.kestra.core.models.annotations.PluginProperty;
                 triggers:
                   - id: watch_nfs
                     type: io.kestra.plugin.fs.nfs.Trigger
-                    from: /mnt/nfs_input/data
+                    from: /mnt/nfs/input/data
                     interval: PT10S
                     regExp: '.*\\.csv$'
                     on: CREATE
@@ -133,7 +135,7 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
         Logger logger = runContext.logger();
 
         String rFrom = runContext.render(this.from).as(String.class).orElseThrow(() -> new IllegalArgumentException("`from` cannot be null or empty"));
-        Path fromPath = nfsService.toNfsPath(rFrom);
+        Path fromPath = nfsService.toNfsPath(rFrom, runContext);
         String rRegExp = runContext.render(this.regExp).as(String.class).orElse(null);
         On rOn = runContext.render(on).as(On.class).orElse(On.CREATE_OR_UPDATE);
         String rStateKey = runContext.render(stateKey).as(String.class)
@@ -153,7 +155,7 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
 
             for (Path path : paths) {
                 try {
-                    BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
+                    BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                     var modifiedAt = attrs.lastModifiedTime().toInstant();
                     var key = path.toUri().toString();
                     var version = String.format("%d_%d", modifiedAt.toEpochMilli(), attrs.size());
@@ -211,7 +213,7 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
     }
 
      private io.kestra.plugin.fs.nfs.List.File mapToFile(Path path) throws IOException {
-        BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
+        BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
 
         return io.kestra.plugin.fs.nfs.List.File.builder()
             .name(path.getFileName().toString())

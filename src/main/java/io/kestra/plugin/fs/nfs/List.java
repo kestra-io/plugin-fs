@@ -18,6 +18,7 @@ import org.slf4j.Logger;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
@@ -36,7 +37,7 @@ import io.kestra.core.models.annotations.PluginProperty;
 @NoArgsConstructor
 @Schema(
     title = "List files on an NFS mount",
-    description = "Lists files under an NFS path with optional regex filtering and recursion. Sorted with `sort` (default `NONE`) before capping results at `maxFiles` (default 25)."
+    description = "Lists files under an NFS path with optional regex filtering and recursion. Sorted with `sort` (default `NONE`) before capping results at `maxFiles` (default 25). The directory must be within `allowed-paths`; symbolic links are reported as links, their target is not read." + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {
@@ -46,6 +47,7 @@ import io.kestra.core.models.annotations.PluginProperty;
             code = """
                 id: nfs_list
                 namespace: company.team
+                # Requires the `allowed-paths` plugin configuration for this task type, see the task description.
 
                 tasks:
                   - id: list_files
@@ -107,7 +109,7 @@ public class List extends Task implements RunnableTask<List.Output> {
         Optional<String> rRegExp = runContext.render(this.regExp).as(String.class);
         boolean rRecursive = runContext.render(this.recursive).as(Boolean.class).orElse(false);
 
-        Path fromPath = nfsService.toNfsPath(rFrom);
+        Path fromPath = nfsService.toNfsPath(rFrom, runContext);
 
         logger.info("Listing files from '{}' (Recursive: {}, RegExp: '{}')", fromPath, rRecursive, rRegExp.orElse("None"));
 
@@ -147,7 +149,7 @@ public class List extends Task implements RunnableTask<List.Output> {
     }
 
     File mapToFile(Path path) throws IOException {
-        BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
+        BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
         return File.builder()
             .name(path.getFileName().toString())
             .localPath(path)

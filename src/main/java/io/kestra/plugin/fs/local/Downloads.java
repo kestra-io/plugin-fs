@@ -37,6 +37,9 @@ import io.kestra.core.models.annotations.PluginProperty;
         Lists files within `allowed-paths`, downloads up to `maxFiles` (default 25) to Kestra storage, then optionally MOVE or DELETE them.
         Local access requires configured `allowed-paths`; `moveDirectory` is required when action is MOVE.
 
+        Each `allowed-paths` entry must be an absolute directory path (no blank, relative or `/` entry, no wildcards): everything below it is allowed, and an invalid entry makes the task fail.
+        Never allow a directory that contains Kestra's configuration, internal storage or working directory (`/app` in the Docker image), nor a parent of one of them.
+
         Example (Kestra config):
         ```yaml
         plugins:

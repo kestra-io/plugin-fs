@@ -32,6 +32,9 @@ import io.kestra.core.models.annotations.PluginProperty;
         Lists files under a directory allowed by `allowed-paths`; optional regexp filter and recursion. Sorted with `sort` (default `NONE`) before limiting results to `maxFiles` (default 25).
         Local access requires `allowed-paths` in the plugin configuration.
 
+        Each `allowed-paths` entry must be an absolute directory path (no blank, relative or `/` entry, no wildcards): everything below it is allowed, and an invalid entry makes the task fail.
+        Never allow a directory that contains Kestra's configuration, internal storage or working directory (`/app` in the Docker image), nor a parent of one of them.
+
         Example (Kestra config):
         ```yaml
         plugins:

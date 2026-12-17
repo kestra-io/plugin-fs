@@ -29,6 +29,9 @@ import java.nio.file.*;
         Writes a file from Kestra internal storage to a local path under configured `allowed-paths`; access outside is denied.
         Source must be a `kestra://` URI. Overwrite defaults to true; the destination path defaults to the source filename inside the first configured `allowed-paths` entry.
 
+        Each `allowed-paths` entry must be an absolute directory path (no blank, relative or `/` entry, no wildcards): everything below it is allowed, and an invalid entry makes the task fail.
+        Never allow a directory that contains Kestra's configuration, internal storage or working directory (`/app` in the Docker image), nor a parent of one of them.
+
         Example (Kestra config):
         ```yaml
         plugins:
