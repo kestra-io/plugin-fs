@@ -110,7 +110,7 @@ public class NfsService {
         return linkAttributes;
     }
 
-    /** Unlike {@link Path#toUri()}, never follows a symbolic link, so the type of its target is not revealed. */
+    /** Same as {@link Path#toUri()}, except that a symbolic link never gets the trailing "/" of a directory, so the type of its target is not revealed. */
     public URI toUri(Path path) throws IOException {
         var absolute = path.toAbsolutePath();
         var uri = absolute.toUri();
