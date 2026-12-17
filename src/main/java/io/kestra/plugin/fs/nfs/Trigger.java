@@ -153,15 +153,18 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
 
         try (Stream<Path> stream = this.recursive ? Files.walk(fromPath) : Files.list(fromPath)) {
             List<Path> paths = stream
-                .filter(path -> !Files.isDirectory(path))
                 .filter(path -> rRegExp == null || path.toString().matches(rRegExp))
                 .toList();
 
             for (Path path : paths) {
                 try {
                     var attrs = nfsService.readAttributes(path, allowedRoots);
+                    // decided from the attributes so the type of a link target outside the allowed roots is not revealed
+                    if (attrs.isDirectory()) {
+                        continue;
+                    }
                     var modifiedAt = attrs.lastModifiedTime().toInstant();
-                    var key = path.toUri().toString();
+                    var key = nfsService.toUri(path).toString();
                     var version = String.format("%d_%d", modifiedAt.toEpochMilli(), attrs.size());
                     var candidate = StatefulTriggerService.Entry.candidate(key, version, modifiedAt);
                     var prev = state.get(key);
@@ -221,7 +224,7 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
 
         return io.kestra.plugin.fs.nfs.List.File.builder()
             .name(path.getFileName().toString())
-            .uri(path.toUri())
+            .uri(nfsService.toUri(path))
             .isDirectory(attrs.isDirectory())
             .isSymbolicLink(Files.isSymbolicLink(path))
             .isHidden(Files.isHidden(path))

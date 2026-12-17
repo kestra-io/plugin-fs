@@ -307,4 +307,93 @@ class NfsAllowedPathsTest {
         assertThat(rawFiles.getFirst().get("changeType"), is("UPDATE"));
         assertThat(((Number) rawFiles.getFirst().get("size")).longValue(), is(Files.size(target)));
     }
+
+    private java.util.List<List.File> listNarrow(Path directory) throws Exception {
+        var task = List.builder().id(IdUtils.create()).type(NARROW_TYPE)
+            .from(Property.ofValue(directory.toString())).build();
+        return task.run(runContext(task)).getFiles();
+    }
+
+    private static List.File named(java.util.List<List.File> files, String name) {
+        return files.stream().filter(f -> f.getName().equals(name)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void listReportsDanglingSymlinkWithoutFailing() throws Exception {
+        var directory = Files.createDirectories(NARROW_BASE.resolve("nfs").resolve("dangling"));
+        Files.createSymbolicLink(directory.resolve("outside-missing"), tempDir.resolve("missing"));
+        Files.createSymbolicLink(directory.resolve("inside-missing"), directory.resolve("missing"));
+        Files.createSymbolicLink(directory.resolve("loop-a"), directory.resolve("loop-b"));
+        Files.createSymbolicLink(directory.resolve("loop-b"), directory.resolve("loop-a"));
+
+        var files = listNarrow(directory);
+
+        assertThat(files, hasSize(4));
+        assertThat(files.stream().allMatch(List.File::isSymbolicLink), is(true));
+        assertThat(files.stream().noneMatch(List.File::isDirectory), is(true));
+    }
+
+    @Test
+    void listFollowsLinkChainOnlyWhenItEndsInsideAllowedPaths() throws Exception {
+        var directory = Files.createDirectories(NARROW_BASE.resolve("nfs").resolve("chains"));
+        var insideTarget = Files.writeString(directory.resolve("inside-target.txt"), "twelve bytes");
+        Files.setLastModifiedTime(source, FileTime.fromMillis(1_000_000_000_000L));
+        Files.createSymbolicLink(directory.resolve("out-1"), source);
+        Files.createSymbolicLink(directory.resolve("out-2"), directory.resolve("out-1"));
+        Files.createSymbolicLink(directory.resolve("in-1"), insideTarget);
+        Files.createSymbolicLink(directory.resolve("in-2"), directory.resolve("in-1"));
+
+        var files = listNarrow(directory);
+
+        var outside = named(files, "out-2");
+        assertThat(outside.getSize(), is(not(Files.size(source))));
+        assertThat(outside.getLastModifiedTime(), is(not(Files.getLastModifiedTime(source).toInstant())));
+        var inside = named(files, "in-2");
+        assertThat(inside.isSymbolicLink(), is(true));
+        assertThat(inside.getSize(), is(Files.size(insideTarget)));
+    }
+
+    @Test
+    void listDoesNotRevealTypeOfSymlinkTargetOutsideAllowedPaths() throws Exception {
+        var directory = Files.createDirectories(NARROW_BASE.resolve("nfs").resolve("dir-links"));
+        var outsideDirectory = Files.createDirectory(tempDir.resolve("outside-dir"));
+        Files.createSymbolicLink(directory.resolve("link"), outsideDirectory);
+        Files.createSymbolicLink(directory.resolve("file-link"), source);
+        Files.createDirectory(directory.resolve("real-dir"));
+
+        var files = listNarrow(directory);
+
+        var link = named(files, "link");
+        assertThat(link.isDirectory(), is(false));
+        assertThat(link.getUri().toString(), not(endsWith("/")));
+        assertThat(link.getUri().toString(), is(named(files, "file-link").getUri().toString().replace("file-link", "link")));
+        // real directories keep the trailing slash
+        assertThat(named(files, "real-dir").getUri().toString(), endsWith("/"));
+    }
+
+    @Test
+    void triggerTreatsSymlinkToOutsideDirectoryAsAFile() throws Exception {
+        var directory = Files.createDirectories(NARROW_BASE.resolve("nfs").resolve("watched-dir-link"));
+        var outsideDirectory = Files.createDirectory(tempDir.resolve("outside-watched-dir"));
+        var insideDirectory = Files.createDirectory(directory.resolve("real-dir"));
+        Files.createSymbolicLink(directory.resolve("outside-link"), outsideDirectory);
+        Files.createSymbolicLink(directory.resolve("inside-link"), insideDirectory);
+        var trigger = Trigger.builder()
+            .id(IdUtils.create())
+            .type(NARROW_TYPE)
+            .from(Property.ofValue(directory.toString()))
+            .build();
+        var context = TestsUtils.mockTrigger(runContextFactory, trigger);
+
+        var execution = trigger.evaluate(context.getKey(), context.getValue());
+
+        assertThat(execution.isPresent(), is(true));
+        @SuppressWarnings("unchecked")
+        var rawFiles = (java.util.List<Map<String, Object>>) execution.get().getTrigger().getVariables().get("files");
+        // the link to an allowed directory is skipped like a directory, the one to an outside directory is not followed
+        assertThat(rawFiles, hasSize(1));
+        assertThat(rawFiles.getFirst().get("name"), is("outside-link"));
+        assertThat(rawFiles.getFirst().get("uri").toString(), not(endsWith("/")));
+        assertThat(rawFiles.getFirst().get("directory"), is(false));
+    }
 }

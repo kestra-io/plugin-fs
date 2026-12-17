@@ -116,7 +116,7 @@ public class List extends Task implements RunnableTask<List.Output> {
 
         logger.info("Listing files from '{}' (Recursive: {}, RegExp: '{}')", fromPath, rRecursive, rRegExp.orElse("None"));
 
-        java.util.List<Path> allowedRoots = nfsService.allowedRoots(runContext);
+        var allowedRoots = nfsService.allowedRoots(runContext);
         java.util.List<File> files;
         try (Stream<Path> stream = rRecursive ? Files.walk(fromPath) : Files.list(fromPath)) {
             Stream<Path> filteredStream = stream;
@@ -157,7 +157,7 @@ public class List extends Task implements RunnableTask<List.Output> {
         return File.builder()
             .name(path.getFileName().toString())
             .localPath(path)
-            .uri(path.toUri())
+            .uri(nfsService.toUri(path))
             .isDirectory(attrs.isDirectory())
             .isSymbolicLink(Files.isSymbolicLink(path))
             .isHidden(Files.isHidden(path))

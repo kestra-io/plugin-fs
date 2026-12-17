@@ -5,6 +5,8 @@ import io.kestra.plugin.fs.utils.AllowedPathsValidator;
 import jakarta.inject.Singleton;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -86,15 +88,39 @@ public class NfsService {
         return VALIDATOR.allowedRoots(runContext);
     }
 
-    /** Follows a symbolic link only when its target is inside the allowed roots, so nothing outside them is revealed. */
+    /**
+     * Follows a symbolic link only when its real path is inside the allowed roots, so nothing outside them is revealed.
+     * The link is resolved once and the attributes are read from that resolved path, so a link retargeted
+     * after the check cannot expose a file outside the roots.
+     */
     public BasicFileAttributes readAttributes(Path path, List<Path> allowedRoots) throws IOException {
         var linkAttributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!linkAttributes.isSymbolicLink()) {
+            return linkAttributes;
+        }
 
-        if (linkAttributes.isSymbolicLink() && Files.exists(path) && VALIDATOR.isAllowed(path, allowedRoots)) {
-            return Files.readAttributes(path, BasicFileAttributes.class);
+        try {
+            var realPath = path.toRealPath();
+            if (VALIDATOR.isAllowed(realPath, allowedRoots)) {
+                return Files.readAttributes(realPath, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            }
+        } catch (IOException e) {
+            // dangling link or link loop: only the link itself is reported
         }
 
         return linkAttributes;
+    }
+
+    /** Unlike {@link Path#toUri()}, never follows a symbolic link, so the type of its target is not revealed. */
+    public URI toUri(Path path) throws IOException {
+        var absolute = path.toAbsolutePath();
+        var isDirectory = Files.readAttributes(absolute, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory();
+        var uriPath = absolute.toString();
+        try {
+            return new URI("file", "", isDirectory && !uriPath.endsWith("/") ? uriPath + "/" : uriPath, null);
+        } catch (URISyntaxException e) {
+            throw new IOException("Invalid path: " + path, e);
+        }
     }
 
     public String getFileStoreType(Path path) throws IOException {
