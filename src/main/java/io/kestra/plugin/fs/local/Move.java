@@ -125,6 +125,8 @@ public class Move extends AbstractLocalTask implements RunnableTask<VoidOutput> 
                 "Target file already exists : %s.\nSet 'overwrite: true' to replace the existing file.", finalTarget));
         }
 
+        validatePath(finalTarget, runContext);
+
         Files.createDirectories(finalTarget.getParent());
 
         try {
@@ -137,7 +139,9 @@ public class Move extends AbstractLocalTask implements RunnableTask<VoidOutput> 
     }
 
     private void moveDirectory(Path sourceDir, Path targetDir, boolean overwrite, RunContext runContext) throws IOException {
-        validateTree(sourceDir, runContext);
+        var allowedRoots = allowedRoots(runContext);
+        validateTree(sourceDir, allowedRoots);
+        validateTargets(sourceDir, targetDir, allowedRoots);
 
         if (!Files.exists(targetDir)) {
             try {

@@ -117,6 +117,7 @@ public class Copy extends AbstractLocalTask implements RunnableTask<VoidOutput> 
 
         if (Files.isDirectory(target)) {
             target = target.resolve(source.getFileName());
+            validatePath(target, runContext);
         }
 
         if (Files.exists(target) && !overwrite) {
@@ -134,7 +135,9 @@ public class Copy extends AbstractLocalTask implements RunnableTask<VoidOutput> 
             throw new IllegalArgumentException("Cannot copy a directory into itself or its subdirectory");
         }
 
-        validateTree(sourceDir, runContext);
+        var allowedRoots = allowedRoots(runContext);
+        validateTree(sourceDir, allowedRoots);
+        validateTargets(sourceDir, targetDir, allowedRoots);
 
         if (!Files.exists(targetDir)) {
             Files.createDirectories(targetDir);

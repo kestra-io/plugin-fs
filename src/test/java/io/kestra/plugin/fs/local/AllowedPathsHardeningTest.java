@@ -145,4 +145,100 @@ class AllowedPathsHardeningTest {
         assertThat(Files.readString(targetDir.resolve("regular.txt")), is("regular"));
         assertThat(Files.exists(sourceDir), is(false));
     }
+
+    private Path outsideDir() throws IOException {
+        var buildDir = Files.createDirectories(Path.of(System.getProperty("user.dir")).toAbsolutePath().resolve("build"));
+        return Files.createTempDirectory(buildDir, "outside-");
+    }
+
+    private Path sourceWithNestedFile() throws IOException {
+        Files.createDirectories(sourceDir.resolve("sub"));
+        Files.writeString(sourceDir.resolve("sub").resolve("file.txt"), "new");
+        return sourceDir;
+    }
+
+    @Test
+    void copyDirectoryIntoDestinationHoldingOutsideLinkWritesNothing() throws Exception {
+        var outside = outsideDir();
+        Files.writeString(outside.resolve("file.txt"), "original");
+        Files.createDirectories(targetDir);
+        Files.createSymbolicLink(targetDir.resolve("sub"), outside);
+        var task = Copy.builder()
+            .id(IdUtils.create())
+            .type(Copy.class.getName())
+            .from(Property.ofValue(sourceWithNestedFile().toString()))
+            .to(Property.ofValue(targetDir.toString()))
+            .overwrite(Property.ofValue(true))
+            .build();
+
+        assertThrows(SecurityException.class,
+            () -> task.run(TestsUtils.mockRunContext(runContextFactory, task, Map.of())));
+
+        assertThat(Files.readString(outside.resolve("file.txt")), is("original"));
+        assertThat(Files.exists(targetDir.resolve("regular.txt")), is(false));
+    }
+
+    @Test
+    void moveDirectoryIntoDestinationHoldingOutsideLinkWritesNothing() throws Exception {
+        var outside = outsideDir();
+        Files.writeString(outside.resolve("file.txt"), "original");
+        Files.createDirectories(targetDir);
+        Files.createSymbolicLink(targetDir.resolve("sub"), outside);
+        var task = Move.builder()
+            .id(IdUtils.create())
+            .type(Move.class.getName())
+            .from(Property.ofValue(sourceWithNestedFile().toString()))
+            .to(Property.ofValue(targetDir.toString()))
+            .overwrite(Property.ofValue(true))
+            .build();
+
+        assertThrows(SecurityException.class,
+            () -> task.run(TestsUtils.mockRunContext(runContextFactory, task, Map.of())));
+
+        assertThat(Files.readString(outside.resolve("file.txt")), is("original"));
+        assertThat(Files.readString(sourceDir.resolve("sub").resolve("file.txt")), is("new"));
+        assertThat(Files.readString(sourceDir.resolve("regular.txt")), is("regular"));
+        assertThat(Files.exists(targetDir.resolve("regular.txt")), is(false));
+    }
+
+    @Test
+    void copyFileIntoDirectoryHoldingOutsideLinkLeavesOutsideFileUntouched() throws Exception {
+        var outside = outsideDir();
+        var outsideFile = Files.writeString(outside.resolve("regular.txt"), "original");
+        Files.createDirectories(targetDir);
+        Files.createSymbolicLink(targetDir.resolve("regular.txt"), outsideFile);
+        var task = Copy.builder()
+            .id(IdUtils.create())
+            .type(Copy.class.getName())
+            .from(Property.ofValue(sourceDir.resolve("regular.txt").toString()))
+            .to(Property.ofValue(targetDir.toString()))
+            .overwrite(Property.ofValue(true))
+            .build();
+
+        assertThrows(SecurityException.class,
+            () -> task.run(TestsUtils.mockRunContext(runContextFactory, task, Map.of())));
+
+        assertThat(Files.readString(outsideFile), is("original"));
+    }
+
+    @Test
+    void moveFileIntoDirectoryHoldingOutsideLinkLeavesOutsideFileUntouched() throws Exception {
+        var outside = outsideDir();
+        var outsideFile = Files.writeString(outside.resolve("regular.txt"), "original");
+        Files.createDirectories(targetDir);
+        Files.createSymbolicLink(targetDir.resolve("regular.txt"), outsideFile);
+        var task = Move.builder()
+            .id(IdUtils.create())
+            .type(Move.class.getName())
+            .from(Property.ofValue(sourceDir.resolve("regular.txt").toString()))
+            .to(Property.ofValue(targetDir.toString()))
+            .overwrite(Property.ofValue(true))
+            .build();
+
+        assertThrows(SecurityException.class,
+            () -> task.run(TestsUtils.mockRunContext(runContextFactory, task, Map.of())));
+
+        assertThat(Files.readString(outsideFile), is("original"));
+        assertThat(Files.readString(sourceDir.resolve("regular.txt")), is("regular"));
+    }
 }
