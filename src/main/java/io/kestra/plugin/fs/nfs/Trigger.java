@@ -195,7 +195,7 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
 
         for (PendingFile pending : pendingFiles) {
             try {
-                io.kestra.plugin.fs.nfs.List.File fileModel = mapToFile(pending.path, allowedRoots);
+                var fileModel = mapToFile(pending.path, allowedRoots);
                 computeAndUpdateState(state, pending.candidate, rOn);
                 toFire.add(TriggeredFile.builder()
                     .file(fileModel)

@@ -117,7 +117,8 @@ public class NfsService {
         var isDirectory = Files.readAttributes(absolute, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory();
         var uriPath = absolute.toString();
         try {
-            return new URI("file", "", isDirectory && !uriPath.endsWith("/") ? uriPath + "/" : uriPath, null);
+            // toASCIIString percent-encodes non-ASCII characters, matching Path#toUri()
+            return URI.create(new URI("file", "", isDirectory && !uriPath.endsWith("/") ? uriPath + "/" : uriPath, null).toASCIIString());
         } catch (URISyntaxException e) {
             throw new IOException("Invalid path: " + path, e);
         }
