@@ -41,17 +41,13 @@ public abstract class AbstractLocalTask extends Task {
         VALIDATOR.validatePath(path, runContext);
     }
 
-    /**
-     * Rejects a directory tree holding a symbolic link that resolves outside the allowed paths.
-     */
-    protected static void validateTree(Path root, RunContext runContext) throws IOException {
-        VALIDATOR.validateTree(root, runContext);
-    }
-
     protected static List<Path> allowedRoots(RunContext runContext) {
         return VALIDATOR.allowedRoots(runContext);
     }
 
+    /**
+     * Rejects a directory tree holding a symbolic link that resolves outside the allowed paths.
+     */
     protected static void validateTree(Path root, List<Path> allowedRoots) throws IOException {
         VALIDATOR.validateTree(root, allowedRoots);
     }

@@ -84,10 +84,6 @@ public final class AllowedPathsValidator {
     }
 
     /** Rejects links resolving outside the roots, so a copy or move cannot materialize a file the task cannot access. */
-    public void validateTree(Path root, RunContext runContext) throws IOException {
-        validateTree(root, allowedRoots(runContext));
-    }
-
     public void validateTree(Path root, List<Path> allowedRoots) throws IOException {
         try (var paths = Files.walk(root)) {
             for (var entry : (Iterable<Path>) paths::iterator) {
