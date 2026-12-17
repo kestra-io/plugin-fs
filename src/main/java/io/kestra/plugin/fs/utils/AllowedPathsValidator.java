@@ -22,7 +22,7 @@ public final class AllowedPathsValidator {
     public static final String ALLOWED_PATHS = "allowed-paths";
 
     private static final String GLOB_CHARACTERS = "*?[";
-    private static final String DOCUMENTATION = "https://kestra.io/docs/configuration#set-default-values";
+    private static final String DOCUMENTATION = "https://kestra.io/docs/configuration/runtime-and-storage#local-file-access";
 
     private final String filesystem;
     private final String setupHint;
@@ -97,7 +97,7 @@ public final class AllowedPathsValidator {
             throw new SecurityException(
                 "Access to path '" + realPath + "' is denied. " +
                     "The specified path must be within one of the configured 'allowed-paths': " + format(allowedRoots) + ". " +
-                    "Refer to:: " + DOCUMENTATION
+                    "Refer to: " + DOCUMENTATION
             );
         }
     }
@@ -120,7 +120,7 @@ public final class AllowedPathsValidator {
                     throw new SecurityException(
                         "Symbolic link '" + entry + "' points to '" + realPath + "', which is outside the configured 'allowed-paths': " +
                             format(allowedRoots) + ". Remove the link or move its target inside an allowed path. " +
-                            "Refer to:: " + DOCUMENTATION
+                            "Refer to: " + DOCUMENTATION
                     );
                 }
             }
