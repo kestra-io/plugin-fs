@@ -15,6 +15,7 @@ import io.kestra.core.models.triggers.TriggerOutput;
 import io.kestra.core.models.triggers.TriggerService;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.fs.local.models.File;
+import io.kestra.plugin.fs.utils.AllowedPathsValidator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.AccessLevel;
@@ -209,9 +210,10 @@ public class RealtimeTrigger extends AbstractTrigger
 
     private static final long SCAN_DEDUP_WINDOW_NANOS = 10_000_000_000L; // 10 seconds
     private static final long COALESCE_DELAY_MS = 500L;
-    private static void validatePath(Path path, List<Path> normalizedAllowedPaths) {
-        AbstractLocalTask.VALIDATOR.validatePath(path, normalizedAllowedPaths);
-    }
+    private static final AllowedPathsValidator VALIDATOR = new AllowedPathsValidator(
+        "the local filesystem",
+        "Configure it for type io.kestra.plugin.fs.local.RealtimeTrigger. Refer to the example in the plugin documentation."
+    );
 
     @Override
     public Publisher<Execution> evaluate(ConditionContext conditionContext, TriggerContext context) throws Exception {
@@ -247,7 +249,7 @@ public class RealtimeTrigger extends AbstractTrigger
                 var rootDirectory = Paths.get(rFrom).toAbsolutePath().normalize();
 
                 logger.info("RealtimeTrigger starting for directory: {}", rootDirectory);
-                var normalizedAllowedPaths = AbstractLocalTask.VALIDATOR.allowedRoots(runContext);
+                var normalizedAllowedPaths = VALIDATOR.allowedRoots(runContext);
 
                 var rOn = runContext.render(this.on).as(EventType.class)
                     .orElse(EventType.CREATE_OR_UPDATE);
@@ -282,7 +284,7 @@ public class RealtimeTrigger extends AbstractTrigger
                     .as(Boolean.class)
                     .orElse(false);
 
-                validatePath(rootDirectory, normalizedAllowedPaths);
+                VALIDATOR.validatePath(rootDirectory, normalizedAllowedPaths);
 
                 if (!Files.exists(rootDirectory)) {
                     throw new IllegalArgumentException("Directory does not exist: " + rootDirectory);
@@ -421,7 +423,7 @@ public class RealtimeTrigger extends AbstractTrigger
                                 && Files.isDirectory(eventPath)
                                 && !Files.isSymbolicLink(eventPath)) {
                                 try {
-                                    validatePath(eventPath, normalizedAllowedPaths);
+                                    VALIDATOR.validatePath(eventPath, normalizedAllowedPaths);
 
                                     registerDirectory(eventPath, watchKeyMap, registeredDirectories);
                                     knownDirectories.add(eventPath.toAbsolutePath().normalize());
@@ -484,7 +486,7 @@ public class RealtimeTrigger extends AbstractTrigger
 
                             // Security: Validate event path against allowed-paths before acting on it
                             try {
-                                validatePath(eventPath, normalizedAllowedPaths);
+                                VALIDATOR.validatePath(eventPath, normalizedAllowedPaths);
                             } catch (SecurityException | IllegalArgumentException e) {
                                 logger.warn(
                                     "Security: Rejecting event for path outside allowed-paths: {} - {}",
@@ -887,7 +889,7 @@ public class RealtimeTrigger extends AbstractTrigger
                 }
 
                 try {
-                    validatePath(entry, normalizedAllowedPaths);
+                    VALIDATOR.validatePath(entry, normalizedAllowedPaths);
 
                     registerDirectory(entry, map, dirs);
                     knownDirs.add(entry.toAbsolutePath().normalize());
@@ -972,7 +974,7 @@ public class RealtimeTrigger extends AbstractTrigger
                             continue;
                         }
 
-                        validatePath(entry, normalizedAllowedPaths);
+                        VALIDATOR.validatePath(entry, normalizedAllowedPaths);
 
                         if (Files.isDirectory(entry)) {
                             dirsToScan.addLast(entry);

@@ -18,7 +18,7 @@ import java.util.List;
 @Getter
 @NoArgsConstructor
 public abstract class AbstractLocalTask extends Task {
-    static final AllowedPathsValidator VALIDATOR = new AllowedPathsValidator(
+    private static final AllowedPathsValidator VALIDATOR = new AllowedPathsValidator(
         "the local filesystem",
         "Refer to the example in the plugin documentation."
     );
@@ -52,10 +52,7 @@ public abstract class AbstractLocalTask extends Task {
         VALIDATOR.validateTree(root, allowedRoots);
     }
 
-    /**
-     * Validates, before any write, the destination of every entry of {@code sourceDir} once mapped under {@code targetDir}.
-     * An existing destination holding a link to another location is judged by where it really points.
-     */
+    /** An existing destination that is a link is judged by where it really points. */
     protected static void validateTargets(Path sourceDir, Path targetDir, List<Path> allowedRoots) throws IOException {
         try (var paths = Files.walk(sourceDir)) {
             for (var source : (Iterable<Path>) paths::iterator) {
