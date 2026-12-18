@@ -15,6 +15,7 @@ import io.kestra.core.models.triggers.TriggerOutput;
 import io.kestra.core.models.triggers.TriggerService;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.fs.local.models.File;
+import io.kestra.plugin.fs.utils.AllowedPathsValidator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.AccessLevel;
@@ -55,7 +56,6 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Collectors;
 
 @SuperBuilder
 @ToString
@@ -70,6 +70,8 @@ import java.util.stream.Collectors;
 
         **Configuration:** This trigger requires `allowed-paths` to be configured for
         `io.kestra.plugin.fs.local.RealtimeTrigger` under `kestra.plugins.configurations`.
+        Each `allowed-paths` entry must be an absolute directory path (no blank, relative or `/` entry, no wildcards): everything below it is allowed, and an invalid entry makes the task fail.
+        Never allow a directory that contains Kestra's configuration, internal storage or working directory (`/app` in the Docker image), nor a parent of one of them.
 
         Example:
         ```yaml
@@ -208,43 +210,10 @@ public class RealtimeTrigger extends AbstractTrigger
 
     private static final long SCAN_DEDUP_WINDOW_NANOS = 10_000_000_000L; // 10 seconds
     private static final long COALESCE_DELAY_MS = 500L;
-    private void validatePath(Path path, List<Path> normalizedAllowedPaths) {
-        Path realPath;
-        try {
-            if (path.toFile().exists()) {
-                realPath = path.toRealPath();
-            } else {
-                var absolute = path.toAbsolutePath().normalize();
-                var ancestor = absolute;
-                var suffix = Path.of("");
-                while (ancestor != null && !ancestor.toFile().exists()) {
-                    suffix = ancestor.getFileName() == null ? suffix : ancestor.getFileName().resolve(suffix);
-                    ancestor = ancestor.getParent();
-                }
-                if (ancestor != null) {
-                    realPath = ancestor.toRealPath().resolve(suffix);
-                } else {
-                    realPath = absolute;
-                }
-            }
-        } catch (IOException e) {
-            throw new IllegalArgumentException("Invalid path: " + path + ". Error: " + e.getMessage(), e);
-        }
-
-        boolean isAllowed = normalizedAllowedPaths.stream()
-            .anyMatch(realPath::startsWith);
-
-        if (!isAllowed) {
-            String formattedAllowedPaths = normalizedAllowedPaths.stream()
-                .map(Path::toString)
-                .collect(Collectors.joining("', '", "'", "'"));
-            throw new SecurityException(
-                "Access to path '" + realPath + "' is denied. " +
-                "The specified path must be within one of the configured 'allowed-paths': " + formattedAllowedPaths + ". " +
-                "Refer to: https://kestra.io/docs/configuration#set-default-values"
-            );
-        }
-    }
+    private static final AllowedPathsValidator VALIDATOR = new AllowedPathsValidator(
+        "the local filesystem",
+        "Configure it for type io.kestra.plugin.fs.local.RealtimeTrigger. Refer to the example in the plugin documentation."
+    );
 
     @Override
     public Publisher<Execution> evaluate(ConditionContext conditionContext, TriggerContext context) throws Exception {
@@ -280,26 +249,7 @@ public class RealtimeTrigger extends AbstractTrigger
                 var rootDirectory = Paths.get(rFrom).toAbsolutePath().normalize();
 
                 logger.info("RealtimeTrigger starting for directory: {}", rootDirectory);
-                var allowedPathConfig = runContext.<List<String>>pluginConfiguration(AbstractLocalTask.ALLOWED_PATHS);
-                if (allowedPathConfig.isEmpty() || allowedPathConfig.get().isEmpty()) {
-                    throw new SecurityException(
-                        "The 'allowed-paths' configuration is required to enable access to the local filesystem. " +
-                        "You must define at least one allowed path in the plugin configuration, " +
-                        "`kestra.plugins.configurations.io.kestra.plugin.fs.local.RealtimeTrigger.allowed-paths`. " +
-                        "Refer to the example in the plugin documentation."
-                    );
-                }
-
-                var normalizedAllowedPaths = allowedPathConfig.get().stream()
-                    .map(allowed -> {
-                        try {
-                            return Paths.get(allowed).toRealPath();
-                        } catch (IOException e) {
-                            return Paths.get(allowed).toAbsolutePath().normalize();
-                        }
-                    })
-                    .toList();
-
+                var normalizedAllowedPaths = VALIDATOR.allowedRoots(runContext);
 
                 var rOn = runContext.render(this.on).as(EventType.class)
                     .orElse(EventType.CREATE_OR_UPDATE);
@@ -334,7 +284,7 @@ public class RealtimeTrigger extends AbstractTrigger
                     .as(Boolean.class)
                     .orElse(false);
 
-                validatePath(rootDirectory, normalizedAllowedPaths);
+                VALIDATOR.validatePath(rootDirectory, normalizedAllowedPaths);
 
                 if (!Files.exists(rootDirectory)) {
                     throw new IllegalArgumentException("Directory does not exist: " + rootDirectory);
@@ -473,7 +423,7 @@ public class RealtimeTrigger extends AbstractTrigger
                                 && Files.isDirectory(eventPath)
                                 && !Files.isSymbolicLink(eventPath)) {
                                 try {
-                                    validatePath(eventPath, normalizedAllowedPaths);
+                                    VALIDATOR.validatePath(eventPath, normalizedAllowedPaths);
 
                                     registerDirectory(eventPath, watchKeyMap, registeredDirectories);
                                     knownDirectories.add(eventPath.toAbsolutePath().normalize());
@@ -536,7 +486,7 @@ public class RealtimeTrigger extends AbstractTrigger
 
                             // Security: Validate event path against allowed-paths before acting on it
                             try {
-                                validatePath(eventPath, normalizedAllowedPaths);
+                                VALIDATOR.validatePath(eventPath, normalizedAllowedPaths);
                             } catch (SecurityException | IllegalArgumentException e) {
                                 logger.warn(
                                     "Security: Rejecting event for path outside allowed-paths: {} - {}",
@@ -939,7 +889,7 @@ public class RealtimeTrigger extends AbstractTrigger
                 }
 
                 try {
-                    validatePath(entry, normalizedAllowedPaths);
+                    VALIDATOR.validatePath(entry, normalizedAllowedPaths);
 
                     registerDirectory(entry, map, dirs);
                     knownDirs.add(entry.toAbsolutePath().normalize());
@@ -1024,7 +974,7 @@ public class RealtimeTrigger extends AbstractTrigger
                             continue;
                         }
 
-                        validatePath(entry, normalizedAllowedPaths);
+                        VALIDATOR.validatePath(entry, normalizedAllowedPaths);
 
                         if (Files.isDirectory(entry)) {
                             dirsToScan.addLast(entry);

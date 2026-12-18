@@ -44,9 +44,35 @@ Store secrets in [secrets](https://kestra.io/docs/concepts/secret) and set conne
 
 **UDP** — `udp.Send` sends a `payload` to a `host` and `port`.
 
-**Local** — `local.Download`, `local.Upload`, `local.Copy`, `local.Move`, `local.Delete`, `local.List`, `local.Trigger`, and `local.RealtimeTrigger` operate on the local filesystem. Access is restricted to paths configured in `allowed-paths`. `local.List` supports `sort` like the remote `List` tasks.
+**Local** — `local.Download`, `local.Upload`, `local.Copy`, `local.Move`, `local.Delete`, `local.List`, `local.Trigger`, and `local.RealtimeTrigger` operate on the local filesystem. Access is restricted to paths configured in `allowed-paths`. `local.List` supports `sort` like the remote `List` tasks. Each `allowed-paths` entry must be an absolute directory (blank, relative, `/` and wildcard entries such as `/data/*` are rejected): everything below it is allowed. `local.Copy` and `local.Move` reject a directory that contains a symbolic link pointing outside the allowed paths, before anything is copied or moved. Never allow a directory that contains Kestra's configuration, internal storage or working directory (`/app` in the Docker image), nor a parent of one of them.
 
 **NFS** — `nfs.List`, `nfs.Copy`, `nfs.Move`, `nfs.Delete`, `nfs.Trigger`, and `nfs.CheckMount` operate on NFS-mounted paths. Use `nfs.CheckMount` to validate the mount before running file operations. `nfs.List` supports `sort` like the remote `List` tasks.
+
+NFS tasks only access paths below the directories listed in `allowed-paths` and fail when it is not set. Configure it per task type (the configuration `type` is matched exactly, a package prefix does not apply), with absolute directories only (no `/`, no wildcards). The same warning as for `local` applies: never allow a directory that contains Kestra's configuration, internal storage or working directory, nor a parent of one of them. `nfs.Copy` and `nfs.Move` check both `from` and `to` before creating any directory.
+
+```yaml
+kestra:
+  plugins:
+    configurations:
+      - type: io.kestra.plugin.fs.nfs.CheckMount
+        values:
+          allowed-paths: [/mnt/nfs]
+      - type: io.kestra.plugin.fs.nfs.List
+        values:
+          allowed-paths: [/mnt/nfs]
+      - type: io.kestra.plugin.fs.nfs.Copy
+        values:
+          allowed-paths: [/mnt/nfs]
+      - type: io.kestra.plugin.fs.nfs.Move
+        values:
+          allowed-paths: [/mnt/nfs]
+      - type: io.kestra.plugin.fs.nfs.Delete
+        values:
+          allowed-paths: [/mnt/nfs]
+      - type: io.kestra.plugin.fs.nfs.Trigger
+        values:
+          allowed-paths: [/mnt/nfs]
+```
 
 `local.RealtimeTrigger` watches a local directory for filesystem events (create, modify, delete) using Java NIO WatchService and triggers immediately when matching events occur, without polling. Access is restricted to paths configured in `allowed-paths` under `kestra.plugins.configurations.io.kestra.plugin.fs.local.RealtimeTrigger`. Set `from` to the directory path, optionally `recursive: true` to watch subdirectories, `regExp` to filter by pattern, and `on` to specify event types (`CREATE`, `UPDATE`, `CREATE_OR_UPDATE`, or `DELETE`).
 

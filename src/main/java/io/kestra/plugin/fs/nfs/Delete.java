@@ -38,7 +38,9 @@ import java.util.stream.Stream;
 
         When `regExp` is set, `uri` must point to a directory. All regular files whose absolute path matches the
         expression are deleted. Set `recursive` to true to also traverse subdirectories.
-        """
+
+        `uri` must be within `allowed-paths`.
+        """ + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {
@@ -48,6 +50,7 @@ import java.util.stream.Stream;
             code = """
                 id: nfs_delete
                 namespace: company.team
+                # Requires the `allowed-paths` plugin configuration for this task type, see the task description.
 
                 tasks:
                   - id: delete_file
@@ -62,6 +65,7 @@ import java.util.stream.Stream;
             code = """
                 id: nfs_delete_logs
                 namespace: company.team
+                # Requires the `allowed-paths` plugin configuration for this task type, see the task description.
 
                 tasks:
                   - id: delete_logs
@@ -117,7 +121,7 @@ public class Delete extends Task implements RunnableTask<Delete.Output> {
 
         var rUri = runContext.render(this.uri).as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("`uri` cannot be null or empty"));
-        var path = nfsService.toNfsPath(rUri);
+        var path = nfsService.toNfsPath(rUri, runContext);
 
         var rRegExp = runContext.render(this.regExp).as(String.class);
 

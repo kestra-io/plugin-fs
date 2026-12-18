@@ -53,3 +53,64 @@ kestra:
           allowed-paths:
             - /tmp
             - "${java.io.tmpdir}"
+      - type: io.kestra.plugin.fs.nfs.CheckMount
+        values:
+          allowed-paths:
+            - /tmp
+            - "${java.io.tmpdir}"
+      - type: io.kestra.plugin.fs.nfs.List
+        values:
+          allowed-paths:
+            - /tmp
+            - "${java.io.tmpdir}"
+      - type: io.kestra.plugin.fs.nfs.Copy
+        values:
+          allowed-paths:
+            - /tmp
+            - "${java.io.tmpdir}"
+      - type: io.kestra.plugin.fs.nfs.Move
+        values:
+          allowed-paths:
+            - /tmp
+            - "${java.io.tmpdir}"
+      - type: io.kestra.plugin.fs.nfs.Delete
+        values:
+          allowed-paths:
+            - /tmp
+            - "${java.io.tmpdir}"
+      - type: io.kestra.plugin.fs.nfs.Trigger
+        values:
+          allowed-paths:
+            - /tmp
+            - "${java.io.tmpdir}"
+      - type: io.kestra.plugin.fs.test.EmptyList
+        values:
+          allowed-paths: []
+      - type: io.kestra.plugin.fs.test.Narrow
+        values:
+          allowed-paths:
+            - "${java.io.tmpdir}/fs-allowed-paths-test/nfs"
+      - type: io.kestra.plugin.fs.test.Blank
+        values:
+          allowed-paths:
+            - ""
+      - type: io.kestra.plugin.fs.test.Dot
+        values:
+          allowed-paths:
+            - "."
+      - type: io.kestra.plugin.fs.test.Relative
+        values:
+          allowed-paths:
+            - relative/dir
+      - type: io.kestra.plugin.fs.test.Root
+        values:
+          allowed-paths:
+            - /
+      - type: io.kestra.plugin.fs.test.Glob
+        values:
+          allowed-paths:
+            - "/mnt/nfs/*"
+      - type: io.kestra.plugin.fs.test.TrailingSlash
+        values:
+          allowed-paths:
+            - /mnt/nfs/

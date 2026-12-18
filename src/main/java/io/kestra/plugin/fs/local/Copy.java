@@ -30,6 +30,10 @@ import static io.kestra.core.utils.Rethrow.throwFunction;
         Copies files or directories within allowed local paths. Local access requires configuring `allowed-paths` in the plugin configuration; operations outside are blocked.
         Set `overwrite: true` to replace existing targets.
 
+        Each `allowed-paths` entry must be an absolute directory path (no blank, relative or `/` entry, no wildcards): everything below it is allowed, and an invalid entry makes the task fail.
+        Never allow a directory that contains Kestra's configuration, internal storage or working directory (`/app` in the Docker image), nor a parent of one of them.
+        A directory that contains a symbolic link pointing outside the allowed paths is rejected before anything is copied.
+
         Example (Kestra config):
         ```yaml
         plugins:
@@ -113,6 +117,7 @@ public class Copy extends AbstractLocalTask implements RunnableTask<VoidOutput> 
 
         if (Files.isDirectory(target)) {
             target = target.resolve(source.getFileName());
+            validatePath(target, runContext);
         }
 
         if (Files.exists(target) && !overwrite) {
@@ -129,6 +134,10 @@ public class Copy extends AbstractLocalTask implements RunnableTask<VoidOutput> 
         if (sourceDir.equals(targetDir) || targetDir.startsWith(sourceDir)) {
             throw new IllegalArgumentException("Cannot copy a directory into itself or its subdirectory");
         }
+
+        var allowedRoots = allowedRoots(runContext);
+        validateTree(sourceDir, allowedRoots);
+        validateTargets(sourceDir, targetDir, allowedRoots);
 
         if (!Files.exists(targetDir)) {
             Files.createDirectories(targetDir);

@@ -36,6 +36,9 @@ import io.kestra.core.models.annotations.PluginProperty;
         Polls a directory under configured `allowed-paths` (default every 60s) and fires when files are created or updated.
         Limits to `maxFiles` (default 25) and can MOVE or DELETE matched files; `moveDirectory` is required when MOVE is chosen.
 
+        Each `allowed-paths` entry must be an absolute directory path (no blank, relative or `/` entry, no wildcards): everything below it is allowed, and an invalid entry makes the task fail.
+        Never allow a directory that contains Kestra's configuration, internal storage or working directory (`/app` in the Docker image), nor a parent of one of them.
+
         Example (Kestra config):
         ```yaml
         plugins:

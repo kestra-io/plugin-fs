@@ -29,6 +29,9 @@ import io.kestra.core.models.annotations.PluginProperty;
         Copies a local file (within configured `allowed-paths`) into Kestra internal storage. Fails if the source is missing; preserves size and file extension when possible.
         Local access requires `allowed-paths` in the plugin configuration.
 
+        Each `allowed-paths` entry must be an absolute directory path (no blank, relative or `/` entry, no wildcards): everything below it is allowed, and an invalid entry makes the task fail.
+        Never allow a directory that contains Kestra's configuration, internal storage or working directory (`/app` in the Docker image), nor a parent of one of them.
+
         Example (Kestra config):
         ```yaml
         plugins:

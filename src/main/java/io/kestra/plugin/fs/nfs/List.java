@@ -36,7 +36,11 @@ import io.kestra.core.models.annotations.PluginProperty;
 @NoArgsConstructor
 @Schema(
     title = "List files on an NFS mount",
-    description = "Lists files under an NFS path with optional regex filtering and recursion. Sorted with `sort` (default `NONE`) before capping results at `maxFiles` (default 25)."
+    description = """
+        Lists files under an NFS path with optional regex filtering and recursion. Sorted with `sort` (default `NONE`) before capping results at `maxFiles` (default 25). \
+        The directory must be within `allowed-paths`. A symbolic link is followed (size and times of its target) only when its target is inside `allowed-paths`; \
+        otherwise only the metadata of the link itself is reported.
+        """ + NfsService.ALLOWED_PATHS_DOC
 )
 @Plugin(
     examples = {
@@ -46,6 +50,7 @@ import io.kestra.core.models.annotations.PluginProperty;
             code = """
                 id: nfs_list
                 namespace: company.team
+                # Requires the `allowed-paths` plugin configuration for this task type, see the task description.
 
                 tasks:
                   - id: list_files
@@ -107,10 +112,11 @@ public class List extends Task implements RunnableTask<List.Output> {
         Optional<String> rRegExp = runContext.render(this.regExp).as(String.class);
         boolean rRecursive = runContext.render(this.recursive).as(Boolean.class).orElse(false);
 
-        Path fromPath = nfsService.toNfsPath(rFrom);
+        var fromPath = nfsService.toNfsPath(rFrom, runContext);
 
         logger.info("Listing files from '{}' (Recursive: {}, RegExp: '{}')", fromPath, rRecursive, rRegExp.orElse("None"));
 
+        var allowedRoots = nfsService.allowedRoots(runContext);
         java.util.List<File> files;
         try (Stream<Path> stream = rRecursive ? Files.walk(fromPath) : Files.list(fromPath)) {
             Stream<Path> filteredStream = stream;
@@ -125,7 +131,7 @@ public class List extends Task implements RunnableTask<List.Output> {
             }
 
             files = filteredStream
-                .map(throwFunction(this::mapToFile))
+                .map(throwFunction(path -> mapToFile(path, allowedRoots)))
                 .toList();
         }
 
@@ -146,14 +152,14 @@ public class List extends Task implements RunnableTask<List.Output> {
         return Output.builder().files(files).build();
     }
 
-    File mapToFile(Path path) throws IOException {
-        BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class);
+    File mapToFile(Path path, java.util.List<Path> allowedRoots) throws IOException {
+        var attrs = nfsService.readAttributes(path, allowedRoots);
         return File.builder()
             .name(path.getFileName().toString())
             .localPath(path)
-            .uri(path.toUri())
+            .uri(nfsService.toUri(path))
             .isDirectory(attrs.isDirectory())
-            .isSymbolicLink(attrs.isSymbolicLink())
+            .isSymbolicLink(Files.isSymbolicLink(path))
             .isHidden(Files.isHidden(path))
             .creationTime(attrs.creationTime().toInstant())
             .lastAccessTime(attrs.lastAccessTime().toInstant())

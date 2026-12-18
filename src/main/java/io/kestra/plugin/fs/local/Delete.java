@@ -32,6 +32,9 @@ import io.kestra.core.models.annotations.PluginProperty;
         Removes a file or directory under the configured `allowed-paths`; access outside is denied. Recursive deletion is disabled by default. To delete a non-empty directory and its contents, set `recursive: true`.
         Set `errorOnMissing: true` to fail when the target is absent.
 
+        Each `allowed-paths` entry must be an absolute directory path (no blank, relative or `/` entry, no wildcards): everything below it is allowed, and an invalid entry makes the task fail.
+        Never allow a directory that contains Kestra's configuration, internal storage or working directory (`/app` in the Docker image), nor a parent of one of them.
+
         Example (Kestra config):
         ```yaml
         plugins:
