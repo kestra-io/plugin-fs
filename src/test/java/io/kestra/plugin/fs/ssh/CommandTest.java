@@ -88,6 +88,28 @@ class CommandTest {
     }
 
     @Test
+    void shouldRenderEnvOnce() throws Exception {
+        var task = Command.builder()
+            .id(IdUtils.create())
+            .type(Command.class.getName())
+            .host(Property.ofValue("localhost"))
+            .username(USERNAME)
+            .authMethod(Property.ofValue(AuthMethod.PASSWORD))
+            .password(PASSWORD)
+            .port(Property.ofValue("2222"))
+            .commands(new String[] {"echo ok"})
+            .env(Property.ofExpression("{\"{{ inputs.key }}\":\"{{ inputs.value }}\"}"))
+            .build();
+
+        // a second render would fail on the unknown variable
+        var runContext = TestsUtils.mockRunContext(
+            runContextFactory, task, Map.of("key", "{{ unknownKey }}", "value", "{{ unknownValue }}")
+        );
+
+        assertThat(task.run(runContext).getExitCode(), is(0));
+    }
+
+    @Test
     void logLevels_stderrLineWithDeclaredLevelIsNotError() throws Exception {
         assertThat(levelOf(">&2 echo 'WARNING:root:disk almost full'", "disk almost full", null, null), is(Level.WARN));
         assertThat(levelOf(">&2 echo '2026-01-01 10:00:00 WARN boom'", "boom", null, null), is(Level.WARN));

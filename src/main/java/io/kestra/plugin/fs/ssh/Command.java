@@ -417,7 +417,7 @@ public class Command extends Task implements SshInterface, RunnableTask<Command.
 
                 final Map<String, String> renderedEnv = runContext.render(this.env).asMap(String.class, String.class);
                 for (var entry : renderedEnv.entrySet()) {
-                    channel.setEnv(runContext.render(entry.getKey()), runContext.render(entry.getValue()));
+                    channel.setEnv(entry.getKey(), entry.getValue());
                 }
 
                 channel.connect();
